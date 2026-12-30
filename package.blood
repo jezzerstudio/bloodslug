@@ -1,0 +1,6 @@
+Package {
+    name: "bloodslug"
+    version: "0.1.0"
+    entry: "bloodslug.main"
+    ffi: Ffi {}
+}

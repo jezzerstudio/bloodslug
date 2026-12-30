@@ -1,0 +1,239 @@
+namespace bloodslug
+
+// bloodslug: slugify text, in Blood 0.0.28 (pre-alpha).
+// Transliteration covers Latin-1 Supplement plus common Latin Extended-A
+// letters, decoded by hand from UTF-8 bytes. Anything else becomes a
+// separator. This is not full Unicode transliteration (no CJK, Cyrillic...).
+
+pub fn lower_byte(b: u8) -> u8 {
+    if b >= 65u8 && b <= 90u8 { b + 32u8 } else { b }
+}
+
+pub fn upper_byte(b: u8) -> u8 {
+    if b >= 97u8 && b <= 122u8 { b - 32u8 } else { b }
+}
+
+// Map a Unicode code point to ASCII replacement, "" when unmapped.
+pub fn transliterate(cp: u64) -> str {
+    // Latin-1 Supplement letters (both cases share the lowercase ranges
+    // after folding the uppercase block down by 32 where that is safe).
+    let c = cp
+    if c >= 192u64 && c <= 214u64 { c += 32u64 }
+    if c >= 216u64 && c <= 222u64 { c += 32u64 }
+    if c >= 224u64 && c <= 229u64 { return "a" }
+    if c == 230u64 { return "ae" }
+    if c == 231u64 { return "c" }
+    if c >= 232u64 && c <= 235u64 { return "e" }
+    if c >= 236u64 && c <= 239u64 { return "i" }
+    if c == 240u64 { return "d" }
+    if c == 241u64 { return "n" }
+    if c >= 242u64 && c <= 246u64 { return "o" }
+    if c == 248u64 { return "o" }
+    if c >= 249u64 && c <= 252u64 { return "u" }
+    if c == 253u64 || c == 255u64 { return "y" }
+    if c == 254u64 { return "th" }
+    if c == 223u64 { return "ss" }
+    // Common Latin Extended-A (uppercase is code point - 1 for most pairs).
+    if c == 256u64 || c == 257u64 || c == 258u64 || c == 259u64 || c == 260u64 || c == 261u64 { return "a" }
+    if c == 262u64 || c == 263u64 || c == 268u64 || c == 269u64 || c == 270u64 || c == 271u64 { return "c" }
+    if c == 272u64 || c == 273u64 { return "d" }
+    if c >= 274u64 && c <= 283u64 { return "e" }
+    if c == 284u64 || c == 285u64 || c == 286u64 || c == 287u64 { return "g" }
+    if c == 292u64 || c == 293u64 || c == 304u64 || c == 305u64 { return "i" }
+    if c == 306u64 || c == 307u64 { return "ij" }
+    if c == 313u64 || c == 314u64 || c == 317u64 || c == 318u64 || c == 321u64 || c == 322u64 { return "l" }
+    if c == 323u64 || c == 324u64 || c == 327u64 || c == 328u64 || c == 330u64 || c == 331u64 { return "n" }
+    if c >= 332u64 && c <= 337u64 { return "o" }
+    if c == 338u64 || c == 339u64 { return "oe" }
+    if c == 340u64 || c == 341u64 || c == 344u64 || c == 345u64 { return "r" }
+    if c == 346u64 || c == 347u64 || c == 350u64 || c == 351u64 || c == 352u64 || c == 353u64 || c == 536u64 || c == 537u64 { return "s" }
+    if c == 354u64 || c == 355u64 || c == 356u64 || c == 357u64 || c == 538u64 || c == 539u64 { return "t" }
+    if c >= 360u64 && c <= 371u64 { return "u" }
+    if c == 372u64 || c == 373u64 { return "w" }
+    if c == 374u64 || c == 375u64 || c == 376u64 { return "y" }
+    if c == 377u64 || c == 378u64 || c == 379u64 || c == 380u64 || c == 381u64 || c == 382u64 { return "z" }
+    ""
+}
+
+pub fn byte_str(b: u8) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_byte(b)
+    out.to_str() ?? ""
+}
+
+pub fn slugify(text: str, separator: str, max_len: u64, upper: bool) -> str {
+    let bytes: [u8] = text
+    let out = std.bytes.Bytes.new()
+    let pending_sep = false
+    let wrote = false
+    let i: u64 = 0u64
+    while i < bytes.len() {
+        let b = bytes[i]
+        let piece = ""
+        if b < 128u8 {
+            i += 1u64
+            if (b >= 97u8 && b <= 122u8) || (b >= 48u8 && b <= 57u8) {
+                piece = byte_str(if upper { upper_byte(b) } else { b })
+            } else if b >= 65u8 && b <= 90u8 {
+                piece = byte_str(if upper { b } else { lower_byte(b) })
+            }
+        } else {
+            // Decode one UTF-8 sequence (2-4 bytes); invalid bytes are skipped.
+            let cp: u64 = 0u64
+            let extra: u64 = 0u64
+            if b >= 194u8 && b <= 223u8 { cp = (b - 192u8).to_u64(); extra = 1u64 }
+            else if b >= 224u8 && b <= 239u8 { cp = (b - 224u8).to_u64(); extra = 2u64 }
+            else if b >= 240u8 && b <= 244u8 { cp = (b - 240u8).to_u64(); extra = 3u64 }
+            if extra == 0u64 || i + extra >= bytes.len() {
+                i += 1u64
+            } else {
+                let j: u64 = 1u64
+                let valid = true
+                while j <= extra {
+                    let cb = bytes[i + j]
+                    if cb < 128u8 || cb > 191u8 { valid = false }
+                    cp = cp * 64u64 + (cb % 64u8).to_u64()
+                    j += 1u64
+                }
+                i += extra + 1u64
+                if valid {
+                    let mapped = transliterate(cp)
+                    if mapped.len() > 0u64 {
+                        if upper {
+                            let mb: [u8] = mapped
+                            let up = std.bytes.Bytes.new()
+                            let k: u64 = 0u64
+                            while k < mb.len() { up.push_byte(upper_byte(mb[k])); k += 1u64 }
+                            piece = up.to_str() ?? ""
+                        } else {
+                            piece = mapped
+                        }
+                    }
+                }
+            }
+        }
+        if piece.len() == 0u64 {
+            if wrote { pending_sep = true }
+        } else {
+            if pending_sep {
+                out.push_str(separator)
+                pending_sep = false
+            }
+            out.push_str(piece)
+            wrote = true
+        }
+    }
+    let result = out.to_str() ?? ""
+    if max_len > 0u64 && result.len() > max_len {
+        // Truncate, preferring a separator boundary over a mid-word cut.
+        let cut = result[0..max_len].clone()
+        let boundary: Option<u64> = try cut.find(separator)
+        if separator.len() > 0u64 && boundary is .Some && !result[max_len..result.len()].starts_with(separator) {
+            let last: u64 = 0u64
+            let scan: u64 = 0u64
+            while scan + separator.len() <= cut.len() {
+                if cut[scan..scan + separator.len()] == separator {
+                    last = scan
+                }
+                scan += 1u64
+            }
+            if last > 0u64 {
+                result = cut[0..last].clone()
+            } else {
+                result = cut
+            }
+        } else {
+            result = cut
+        }
+        while separator.len() > 0u64 && result.ends_with(separator) {
+            result = result[0..result.len() - separator.len()].clone()
+        }
+    }
+    result
+}
+
+pub fn usage() -> str {
+    "bloodslug 0.1.0 -- slugify text, written in Blood\nusage: bloodslug [OPTIONS] [TEXT...]\n  -s, --separator S   separator string (default \"-\")\n      --max N         truncate slug to N characters (0 = no limit)\n      --lower         lowercase output (default)\n      --upper         uppercase output\n      --help          this help\n      --version       version\nEach argument is slugified separately; quote multi-word text.\nWith no arguments, lines are read from stdin, one slug per line.\nAccents are transliterated (e-acute -> e, n-tilde -> n, u-umlaut -> u,\nsharp-s -> ss, ae-ligature -> ae, oe-ligature -> oe, ...).\n"
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env, std.os.Libc } fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let separator = "-"
+        let max_len: u64 = 0u64
+        let upper = false
+        let texts: Vec<str> = []
+        let ai: u64 = 0u64
+        let literal = false
+        while ai < args.len() {
+            let a = args[ai].clone()
+            ai += 1u64
+            if !literal && a == "--" {
+                literal = true
+            } else if !literal && (a == "--help" || a == "-h") {
+                std.sys.Stdio.write_out(usage())?
+                return
+            } else if !literal && a == "--version" {
+                std.sys.Stdio.write_out("bloodslug 0.1.0 (Blood 0.0.28)\n")?
+                return
+            } else if !literal && a == "--lower" {
+                upper = false
+            } else if !literal && a == "--upper" {
+                upper = true
+            } else if !literal && (a == "-s" || a == "--separator" || a == "--max") {
+                if ai >= args.len() {
+                    std.sys.Stdio.eprintln("bloodslug: ${a} needs a value")
+                    std.os.exit(2u8)
+                }
+                let value = args[ai].clone()
+                ai += 1u64
+                if a == "--max" {
+                    let parsed: Option<u64> = try std.num.parse_u64(value)
+                    max_len = parsed ?? 0u64
+                } else {
+                    separator = value
+                }
+            } else if !literal && a.starts_with("--separator=") {
+                separator = a[12..a.len()].clone()
+            } else if !literal && a.starts_with("--max=") {
+                let parsed: Option<u64> = try std.num.parse_u64(a[6..a.len()])
+                max_len = parsed ?? 0u64
+            } else if !literal && a.starts_with("-") && a.len() > 1u64 {
+                std.sys.Stdio.eprintln("bloodslug: unknown flag ${a}")
+                std.os.exit(2u8)
+            } else {
+                texts.push(a)
+            }
+        }
+        if texts.len() == 0u64 {
+            let input = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+            for line in input.lines() {
+                std.sys.Stdio.write_out("${slugify(line, separator, max_len, upper)}\n")?
+            }
+        } else {
+            let i: u64 = 0u64
+            while i < texts.len() {
+                std.sys.Stdio.write_out("${slugify(texts[i], separator, max_len, upper)}\n")?
+                i += 1u64
+            }
+        }
+    }
+}
+
+test "basic slug" {
+    assert slugify("Hello, World! 2026", "-", 0u64, false) == "hello-world-2026"
+    assert slugify("  --Already--slugged--  ", "-", 0u64, false) == "already-slugged"
+    assert slugify("", "-", 0u64, false) == ""
+}
+
+test "transliteration" {
+    assert slugify("Café Ñandú über Straße", "-", 0u64, false) == "cafe-nandu-uber-strasse"
+    assert slugify("Æsop Œuvre Łódź", "-", 0u64, false) == "aesop-oeuvre-lodz"
+}
+
+test "separator upper and max" {
+    assert slugify("Hello World", "_", 0u64, true) == "HELLO_WORLD"
+    assert slugify("hello brave new world", "-", 11u64, false) == "hello-brave"
+    assert slugify("hello world", "-", 6u64, false) == "hello"
+    assert slugify("hello brave world", "-", 8u64, false) == "hello"
+}
